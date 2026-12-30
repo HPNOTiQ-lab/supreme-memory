@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>GE Flip Tracker</title>
+<meta name="claude:search" content="Old School RuneScape Grand Exchange flipping tracker. Shows which items to buy, at what price and quantity, for the biggest after-tax profit per slot, styled like the in-game exchange window. Has open-offer tracking, a watchlist, item search and stack settings.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,">
+<style>
+/* One palette on purpose: the in-game exchange window. */
+:root{--rock:#2b241c;--panel:#4a4034;--well:#372f26;--edge:#6d5f4d;--dark:#1c1711;--ink:#f4ead6;--dim:#cdbfa6;--title:#ffa63d;--white:#fff;--yellow:#ffe83d;--green:#3fe07a;--red:#ff8d76}
+*{box-sizing:border-box;min-width:0}
+body{color-scheme:dark;margin:0;background:var(--rock);color:var(--ink);font:16px/1.5 "Trebuchet MS",Verdana,"DejaVu Sans",sans-serif;overflow-x:clip}
+.in{max-width:1240px;margin:auto;padding:0 16px}
+h1,h2,h3,p{margin:0}h1{font-size:20px;color:var(--title)}h2{font-size:24px;color:var(--title);line-height:1.15}
+header{background:var(--panel);border-bottom:2px solid var(--dark)}
+header .in{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;padding-block:10px}
+#status{flex:1;color:var(--dim);font-size:14px}
+button,input,select{font:inherit;color:var(--ink);min-height:44px;border:1px solid var(--edge);border-radius:3px;background:var(--well);padding:6px 12px}
+button{cursor:pointer;background:var(--edge);border-color:#8d7c66}button:hover{background:#806f5a}
+button.go{background:#a5480c;border-color:#d9782f;color:#fff;font-weight:700}button.go:hover{background:#bd560f}
+button.bare{background:none;border-color:transparent;padding:6px}button.bare:hover{background:var(--edge)}
+button[aria-pressed=true]{background:var(--title);color:var(--dark);border-color:var(--title)}
+:focus-visible{outline:3px solid var(--yellow);outline-offset:2px}
+.note{padding:12px 16px;margin-top:16px;border:2px solid var(--red);background:#4d261e}.note.warn{border-color:var(--title);background:#4d3315}
+.note button{margin:10px 8px 0 0}
+.sum{padding:26px 0 18px}.sum p{font-size:clamp(28px,4.6vw,48px);line-height:1.1;font-weight:700;max-width:22em}.sum small{display:block;color:var(--dim);font-size:16px;margin-top:8px}
+.set{display:flex;flex-wrap:wrap;gap:12px;align-items:end;padding-bottom:20px}.set label{font-size:14px;color:var(--dim);display:grid;gap:3px}.set input,.set select{width:150px;font-size:16px}.set label.chk{display:flex;align-items:center;min-height:44px}.set .chk input{width:22px;min-height:22px;margin-right:4px}
+.set details{margin:0;flex:1 1 100%}.set .set{padding:4px 0 0}
+.slots{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(min(100%,285px),1fr))}
+.slot{background:var(--panel);border:2px solid var(--edge);outline:2px solid var(--dark);padding:12px;display:flex;flex-direction:column;gap:10px}
+.nm{display:flex;gap:10px;align-items:center;font-weight:700;color:var(--title);font-size:18px;line-height:1.2}.nm img{width:32px;height:32px;object-fit:contain;flex:none}.nm span{flex:1;overflow-wrap:anywhere}
+.offer{background:var(--well);border:1px solid var(--dark);padding:8px 10px;display:grid;grid-template-columns:1fr auto;gap:0 8px;align-items:center}
+.offer b{font-size:22px;color:var(--yellow);line-height:1.2;grid-column:1}.offer i{font-style:normal;font-size:14px;color:var(--dim)}.offer button{grid-column:2;grid-row:1/3}
+.win{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}.win b{font-size:26px;line-height:1.1}.win span{font-size:14px;color:var(--dim)}
+.meta{font-size:14px;color:var(--dim)}.slot .go{margin-top:auto}
+.y{color:var(--yellow)}.w{color:var(--white)}.g{color:var(--green)}.r{color:var(--red)}
+.fl{display:inline-block;font-size:13px;border:1px solid var(--title);color:#ffd09a;padding:0 6px;margin:2px 4px 2px 0;border-radius:2px;white-space:nowrap}.fl.good{border-color:var(--green);color:#a9f3c4}
+section{padding-top:28px}section>h2{margin-bottom:12px}
+.held{display:grid;gap:8px}.hr{background:var(--panel);border:2px solid var(--edge);padding:10px 12px;display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center}.hr .nm{flex:1 1 200px}.hr .do{flex:2 1 260px;font-weight:700}.hr .do small{display:block;font-weight:400;color:var(--dim);font-size:14px}.hr input{width:110px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}.bar input{flex:1 1 200px;font-size:16px}
+.scroll{overflow-x:auto;border:2px solid var(--edge);background:var(--panel)}
+table{border-collapse:collapse;width:100%;font-size:15px}th{font-size:14px;color:var(--dim);text-align:right;font-weight:400;padding:8px;background:var(--well);white-space:nowrap}
+td{padding:4px 8px;text-align:right;border-top:1px solid var(--edge);white-space:nowrap;font-variant-numeric:tabular-nums}th.l,td.l{text-align:left}td.f{white-space:normal;min-width:150px}td.wide .nm{white-space:normal}td button{padding:6px 9px}td .nm{font-size:15px;min-width:170px}td .nm img{width:26px;height:26px}
+details{margin-top:12px}summary{cursor:pointer;color:var(--title);min-height:44px;padding-top:10px}details p,details li{max-width:70ch}
+footer{margin-top:36px;padding:20px 0 40px;background:var(--dark)}#tests{white-space:pre-wrap;font-size:14px}
+#toast{width:max-content;position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--title);color:var(--dark);font-weight:700;padding:10px 16px;max-width:92vw;border-radius:3px}
+[hidden]{display:none!important}
+@media(max-width:760px){thead{display:none}tr{display:grid;grid-template-columns:1fr 1fr;padding:10px;border-top:2px solid var(--dark)}td{border:0;padding:2px 0;text-align:left;white-space:normal}td.wide{grid-column:1/-1}td[data-l]::before{content:attr(data-l) " ";color:var(--dim);font-size:13px}td .nm{min-width:0}}
+</style></head><body>
+<header><div class="in"><h1>GE Flip Tracker</h1><span id="status" role="status">Loading prices…</span><button id="refresh">Refresh</button></div></header>
+<main class="in">
+<div id="notice"></div>
+<div class="sum" id="sum"></div>
+<div class="set" id="set">
+<label>Stack<input id="s-stack" inputmode="text" autocomplete="off"></label>
+<label>Deploy %<input id="s-deploy" type="number" min="1" max="100"></label>
+<label>Biggest slot, % of stack<input id="s-maxPos" type="number" min="1" max="100"></label>
+<details><summary>More settings</summary><div class="set">
+<label>GE slots<input id="s-slots" type="number" min="1" max="8"></label>
+<label>Offers stay up (hours)<input id="s-hours" type="number" min="1" max="48"></label>
+<label>Share of volume, %<input id="s-share" type="number" min="1" max="100"></label>
+<label>Buy limit<select id="s-windows"><option value="1">1× (4 hours)</option><option value="2">2× (8 hours)</option><option value="3">3× (12 hours)</option></select></label>
+<label>Skip slots earning under<input id="s-minProfit" inputmode="text" autocomplete="off"></label>
+<label class="chk"><input id="s-members" type="checkbox">Members items</label>
+</div></details></div>
+<section id="heldBox" hidden><h2>Your open offers</h2><div class="held" id="held"></div></section>
+<section id="pickBox" hidden><h2>Place these</h2><div class="slots" id="picks"></div></section>
+<section id="listBox" hidden><h2>Every flip, by profit per slot</h2>
+<div class="bar"><input id="q" type="search" placeholder="Search any item" aria-label="Search any item"><button id="tabAll" aria-pressed="true">Top flips</button><button id="tabWatch" aria-pressed="false">Watchlist</button></div>
+<div class="scroll"><table><thead><tr><th class="l">Item</th><th>Buy at</th><th>Sell at</th><th>Quantity</th><th>Capital</th><th>Profit</th><th>Margin</th><th>Volume/h</th><th>Last trade</th><th class="l">Flags</th><th>Copy</th></tr></thead><tbody id="rows"></tbody></table></div>
+<p class="meta" id="count" style="margin-top:8px"></p><button id="more" hidden>Show 50 more</button></section>
+</main>
+<footer><div class="in"><details><summary>How the numbers work</summary>
+<p>Profit is what the slot makes after tax if the buy and the sell both fill at the prices shown. Misses are not averaged in. Volume/h is the slower side of the last hour's trades.</p>
+<ul><li>Prices are the middle of the latest trade, the 5-minute average and the 1-hour average, moved slightly inside the spread so your offer sits ahead of the pile.</li>
+<li>Quantity is the smallest of the buy limit, your biggest slot size, and your share of the volume while the offer is up. If capital is left over, solid picks grow to double that share.</li>
+<li>Picks are the set with the most total profit for your capital. Spreads that are vanishing, very old or look odd lose priority there, but never lose size. Prices more than 25% away from yesterday's average are left out as flukes, and so are margins over 15% that did not exist yesterday.</li>
+<li>Tax is 2% rounded down, at most 5M per item. Bonds and the other exempt items pay nothing.</li></ul></details>
+<button id="runTests">Run self-tests</button><pre id="tests"></pre>
+<p class="meta">Prices: OSRS Wiki real-time prices. Not affiliated with Jagex. Your settings, watchlist and offers are saved in this browser only.</p></div></footer>
+<div id="toast" role="status" hidden></div>
+
+<script id="engine">
+/* ---------- Engine: pure functions, no page access. Tests and the page both use GE.* ---------- */
+const GE=(()=>{
+const DEFAULTS={stack:500e6,deploy:70,maxPos:25,slots:8,hours:8,share:50,windows:1,minProfit:500e3,members:true};
+const K={ // My estimates, not measured data.
+  step:.03,        // move this fraction of the spread inward on each side
+  idle:.005,       // unused capital is charged 0.5% when choosing picks, so gold gets put to work
+  maxAge:90,       // minutes since either side last traded before an item is dropped
+  maxAgeBig:240,   // the same for items over 10M, which trade less often
+  spike:.25,       // prices this far outside yesterday's averages are a fluke, not a flip
+  stale:30,        // minutes before the "old price" flag
+  compress:.6,     // 5m spread below this share of the 1h spread = compressing
+  steady:.85,      // at or above this = spread holding
+  crowdGp:300e6,   // gp per hour on the slower side that draws a crowd...
+  crowdRoi:.015,   // ...when the margin is also at least this
+  odd:.15,         // margins above this are often one-off trades
+  fall:.03,        // latest sell-side price this far under the 1h average = falling
+  slide:.06        // or the whole price this far under yesterday's average
+};
+const EXEMPT=["Old school bond","Energy potion(1)","Energy potion(2)","Energy potion(3)","Energy potion(4)","Bronze arrow","Iron arrow","Steel arrow","Bronze dart","Iron dart","Steel dart","Mind rune","Bass","Bread","Cake","Cooked chicken","Cooked meat","Herring","Lobster","Mackerel","Meat pie","Pike","Salmon","Shrimps","Tuna","Ardougne teleport","Camelot teleport","Civitas illa fortis teleport","Falador teleport","Kourend castle teleport","Lumbridge teleport","Teleport to house","Varrock teleport","Games necklace(8)","Ring of dueling(8)","Chisel","Gardening trowel","Glassblowing pipe","Hammer","Needle","Pestle and mortar","Rake","Saw","Secateurs","Seed dibber","Shears","Spade","Watering can"];
+const norm=s=>String(s).trim().toLowerCase().replace(/\s+/g," ").replace(/ \(/g,"(").replace(/\((tablet|0)\)$/,"");
+const exempt=new Set(EXEMPT.map(norm));
+const tax=(sale,name)=>exempt.has(norm(name))?0:Math.min(Math.floor(sale*2/100),5e6);
+const num=x=>typeof x==="number"&&isFinite(x)&&x>0?x:null;
+const ratio=(a,b)=>b>0?Math.max(0,Math.min(1,a/b)):null;
+/* Middle of up to three prices; with two, the less flattering one. */
+function middle(list,cautious){const a=list.filter(x=>x!==null).sort((x,y)=>x-y);return a.length===3?a[1]:a.length?cautious(...a):null}
+
+/* raw = {mapping, latest, m5, h1, h2, d1} exactly as the API returns them.
+   h1 = last full hour, h2 = the hour before, d1 = last full day. m5, h2 and d1 may be null. */
+function join(raw){
+  const L=raw.latest.data,A=raw.m5?.data||{},H=raw.h1.data,P=raw.h2?.data||{},D=raw.d1?.data||{};
+  return raw.mapping.filter(m=>L[m.id]).map(m=>({m,l:L[m.id],a:A[m.id]||{},h:H[m.id]||{},p:P[m.id]||{},d:D[m.id]||{},day1:!!raw.d1}));
+}
+function score({m,l,a,h,p,d,day1},now,S){
+  const f={id:m.id,name:m.name,icon:m.icon,members:!!m.members,limit:num(m.limit),ok:false,why:"",flags:[],qty:0,grow:0,capital:0,profit:0,buy:null,sell:null,unit:null,roi:null,trust:1};
+  f.vol=Math.min(h.lowPriceVolume||0,h.highPriceVolume||0);
+  const day=Math.min(d.lowPriceVolume||0,d.highPriceVolume||0)/24;
+  f.rate=Math.max(f.vol,day);
+  f.age=num(l.lowTime)&&num(l.highTime)?Math.max(0,(now-Math.min(l.lowTime,l.highTime))/60):null;
+  const no=why=>{f.why=why;return f};
+  if(!num(l.low)||!num(l.high)||f.age===null)return no("No recent two-way trades");
+  let buy=Math.round(middle([num(l.low),num(a.avgLowPrice),num(h.avgLowPrice)],Math.max));
+  let sell=Math.round(middle([num(l.high),num(a.avgHighPrice),num(h.avgHighPrice)],Math.min));
+  const gap=sell-buy,step=gap>=10?Math.max(1,Math.floor(gap*K.step)):0;
+  buy+=step;sell-=step;
+  f.buy=buy;f.sell=sell;f.tax=tax(sell,m.name);f.unit=sell-f.tax-buy;f.roi=f.unit/buy;
+  if(f.unit<=0)return no("No profit after tax");
+  if(m.name==="Old school bond")return no("Can't be flipped: a bought bond costs 10% to make tradeable again");
+  if(!S.members&&f.members)return no("Members item");
+  const dayLow=num(d.avgLowPrice),dayHigh=num(d.avgHighPrice);
+  if(dayHigh&&sell>dayHigh*(1+K.spike))return no("Price spike: sells "+Math.round((sell/dayHigh-1)*100)+"% over yesterday");
+  if(dayLow&&buy<dayLow*(1-K.spike))return no("Price crash: buys "+Math.round((1-buy/dayLow)*100)+"% under yesterday");
+  // A wide margin has to have existed yesterday too, or it is one odd trade and not a flip.
+  if(f.roi>K.odd&&(day1?!dayLow||!dayHigh||(dayHigh/dayLow-1)<f.roi/2:f.roi>.5))return no("Wide margin with no history");
+  if(f.age>(buy>=1e7?K.maxAgeBig:K.maxAge))return no("No trade on one side for "+(f.age/60).toFixed(1)+"h");
+  // Quantity: limit, wallet, volume. Nothing else is allowed to shrink it.
+  const byLimit=f.limit?f.limit*S.windows:Infinity,byCash=Math.floor(S.stack*S.maxPos/100/buy);
+  const flow=p=>Math.floor(f.rate*Math.min(1,p)*S.hours);
+  f.qty=Math.min(byLimit,byCash,flow(S.share/100));
+  f.grow=Math.min(byLimit,byCash,flow(S.share/50));
+  if(byCash<1)return no("One costs more than your biggest slot");
+  if(f.qty<1)return no("Barely trades");
+  f.capital=f.qty*buy;f.profit=f.qty*f.unit;f.ok=true;
+  // Flags. They steer which picks come first, never the size.
+  const spread=x=>num(x.avgHighPrice)&&num(x.avgLowPrice)?x.avgHighPrice-x.avgLowPrice:null;
+  const now5=spread(a),hour=spread(h),prev=spread(p); // slow items rarely trade both ways in 5 minutes: compare hours instead
+  f.hold=now5!==null&&hour!==null?ratio(now5,hour):hour!==null&&prev!==null?ratio(hour,prev):null;
+  const flag=(t,trust=1,good=false)=>{f.flags.push({t,good});f.trust*=trust};
+  if(f.hold!==null&&f.hold<K.compress)flag("Compressing",.75);
+  else if(f.hold!==null&&f.hold>=K.steady)flag("Spread holding",1,true);
+  if(f.rate*buy>=K.crowdGp&&f.roi>=K.crowdRoi)flag("Crowded",.9);
+  if(f.roi>K.odd)flag("Odd price",.5);
+  if(num(h.avgLowPrice)&&l.low<h.avgLowPrice*(1-K.fall)||dayLow&&dayHigh&&buy+sell<(dayLow+dayHigh)*(1-K.slide))flag("Falling",.8);
+  if(f.age>K.stale)flag("Old price",f.age>60?.8:1);
+  if(!f.limit)flag("Limit unknown");
+  return f;
+}
+const rank=fs=>fs.filter(f=>f.ok).sort((a,b)=>b.profit-a.profit||a.id-b.id);
+const resize=(f,q)=>({...f,qty:q,capital:q*f.buy,profit:q*f.unit});
+
+/* Best set of positions for the capital: a knapsack over slots and gold. */
+function pick(flips,S,held=[],sticky=new Set()){
+  const target=S.stack*S.deploy/100-held.reduce((t,h)=>t+h.qty*h.buy,0),slots=S.slots-held.length;
+  if(target<=0||slots<1)return[];
+  const mine=new Set(held.map(h=>h.id)),all=rank(flips).filter(f=>!mine.has(f.id));
+  const cand=[...new Set([...all.slice(0,60),...[...all].sort((a,b)=>b.capital-a.capital).slice(0,40)])];
+  const N=400,U=target/N,W=N+1,best=new Float64Array((slots+1)*W),steps=[];
+  for(const f of cand){
+    const opts=[...new Set([1,.6,.3].map(x=>Math.floor(f.qty*x)).concat(Math.min(f.qty,Math.floor(target/f.buy))))].filter(q=>q>0).map(q=>{const g=resize(f,q);
+      return{q,w:Math.ceil(g.capital/U-1e-9),v:g.profit*f.trust*(sticky.has(f.id)?1.15:1)+g.capital*K.idle-S.minProfit,p:g.profit}}).filter(o=>o.w<=N&&o.v>0&&o.p>=S.minProfit);
+    const took=new Int32Array(best.length);
+    for(let k=slots;k>0;k--)for(let w=N;w>0;w--)for(const o of opts)if(w>=o.w){
+      const v=best[(k-1)*W+w-o.w]+o.v;if(v>best[k*W+w]){best[k*W+w]=v;took[k*W+w]=o.q}}
+    steps.push({f,took,opts});
+  }
+  let k=slots,w=N;const out=[];
+  for(let i=steps.length;i--;){const{f,took,opts}=steps[i],q=took[k*W+w];if(q){out.push(resize(f,q));k--;w-=opts.find(o=>o.q===q).w}}
+  // Put what is left into the picks, best return first. Shaky ones keep their size but are not doubled.
+  let left=target-out.reduce((t,f)=>t+f.capital,0);
+  out.sort((a,b)=>b.roi*b.trust-a.roi*a.trust);
+  const grown=out.map(f=>{const add=f.trust<.75?0:Math.max(0,Math.min(f.grow-f.qty,Math.floor(left/f.buy)));left-=add*f.buy;return resize(f,f.qty+add)});
+  return grown.sort((a,b)=>b.profit-a.profit);
+}
+/* What to do now with an offer already placed. f = today's score for that item. */
+function advise(h,f){
+  if(!f||f.buy===null)return{t:"Leave it",d:"No current price for this item."};
+  const fmt=n=>Math.round(n).toLocaleString("en-US");
+  if(h.stage==="buy"){
+    const left=f.sell-f.tax-h.buy;
+    if(left<=0)return{t:"Cancel it",d:"The margin is gone at today's prices.",bad:true};
+    if(f.unit>0&&f.buy>h.buy*1.015)return{t:"Raise your buy to "+fmt(f.buy),d:"The price moved up and left your offer behind."};
+    return{t:"Leave it",d:"Still "+fmt(left)+" profit each at the current sell price."};
+  }
+  const net=p=>p-tax(p,h.name)-h.buy;
+  if(net(f.sell)<=0)return{t:"Hold, or cut at "+fmt(f.sell),d:"Selling there loses "+fmt(-net(f.sell))+" each.",bad:true};
+  if(f.sell<h.sell*.985)return{t:"Drop your sell to "+fmt(f.sell),d:"Still "+fmt(net(f.sell))+" profit each."};
+  return{t:"Leave it",d:"Listed at "+fmt(h.sell)+"."};
+}
+/* Made-up prices in the exact shape of the real responses. Used by the tests and the sample view. */
+function sample(now){
+  // id,name,limit,members,low,high,vol/h low,vol/h high,minutes old,5m spread vs 1h (null = no 5m trades),24h volume,icon
+  const R=[[20997,"Twisted bow",8,1,1.602e9,1.655e9,1,1,22,null,60],[22325,"Scythe of vitur (uncharged)",8,1,1.21e9,1.25e9,1,0,35,null,40],
+  [11832,"Bandos chestplate",8,1,21.2e6,22.3e6,22,19,3,.95,520],[11834,"Bandos tassets",8,1,28.1e6,29.4e6,18,20,4,.9,470],[11785,"Armadyl crossbow",8,1,37.4e6,39.2e6,5,6,12,1,150],
+  [13652,"Dragon claws",8,1,58.2e6,60.6e6,14,12,2,.97,330],[4151,"Abyssal whip",70,1,1.42e6,1.475e6,160,150,1,.92,3800],[11840,"Dragon boots",70,1,181e3,190e3,210,190,2,.4,5000],
+  [6585,"Amulet of fury",70,1,2.31e6,2.42e6,95,88,3,.9,2300],[12934,"Zulrah's scales",30000,1,118,124,240e3,220e3,1,.88,5.6e6],[560,"Death rune",25000,0,108,112,610e3,590e3,1,1,1.4e7],
+  [2,"Cannonball",11000,1,176,184,420e3,400e3,1,.9,9e6],[11230,"Dragon dart",11000,1,2180,2295,9800,9100,2,.93,2.2e5],[8013,"Teleport to house (tablet)",10000,1,610,655,5200,4900,3,1,1.2e5],
+  [13190,"Old school bond",100,0,14.1e6,14.35e6,60,58,1,.95,1400],[12073,"Clue scroll oddity",null,1,310e3,420e3,3,3,51,null,70],[1333,"Rune scimitar",70,0,14900,15050,90,85,4,1,2000],[3438,"Willow pyre logs",11000,1,2500,4850,593,593,30,null,1800],[1038,"Red partyhat",5,0,2.1e9,2.3e9,0,0,900,null,2]];
+  const o={mapping:[],latest:{data:{}},m5:{data:{},timestamp:now-300},h1:{data:{},timestamp:now-3600},d1:{data:{},timestamp:now-86400}};o.h2={data:o.h1.data,timestamp:now-7200};
+  for(const[id,name,limit,mem,lo,hi,vl,vh,age,p,day]of R){
+    const v=(l,h,a,b)=>({avgHighPrice:b?h:null,highPriceVolume:b,avgLowPrice:a?l:null,lowPriceVolume:a}),mid=(lo+hi)/2,half=(hi-lo)/2;
+    const map={id,name,examine:"",members:!!mem,value:1,icon:name+".png"};if(limit)map.limit=limit;o.mapping.push(map);
+    o.latest.data[id]={high:hi,highTime:now-age*60,low:lo,lowTime:now-age*60+30};
+    if(p!==null)o.m5.data[id]=v(Math.round(mid-half*p),Math.round(mid+half*p),Math.ceil(vl/12),Math.ceil(vh/12));
+    if(vl||vh)o.h1.data[id]=v(lo,hi,vl,vh);
+    o.d1.data[id]=v(lo,hi,Math.floor(day/2),Math.ceil(day/2));
+  }
+  // One wide-spread fluke: yesterday it traded far lower.
+  o.d1.data[3438]={avgHighPrice:3096,highPriceVolume:1471,avgLowPrice:1160,lowPriceVolume:369};
+  return o;
+}
+function selfTest(){
+  const out=[],T=1.8e9,t=(name,fn)=>{try{fn();out.push({name,ok:true})}catch(e){out.push({name,ok:false,err:e.message})}};
+  const eq=(a,b,m="")=>{if(a!==b)throw Error(m+" expected "+b+", got "+a)},yes=(x,m)=>{if(!x)throw Error(m)};
+  const raw=sample(T),run=(S={},r=raw)=>{const s={...DEFAULTS,...S};return{s,f:join(r).map(i=>score(i,T,s))}},by=(r,n)=>r.f.find(f=>f.name===n);
+  const cap=p=>p.reduce((a,f)=>a+f.capital,0);
+  t("tax: 49 gp pays 0, 50 pays 1, 99 pays 1, 100 pays 2",()=>{eq(tax(49,"x"),0);eq(tax(50,"x"),1);eq(tax(99,"x"),1);eq(tax(100,"x"),2)});
+  t("tax: 5M cap reached at 250M",()=>{eq(tax(249999999,"x"),4999999);eq(tax(250e6,"x"),5e6);eq(tax(1.6e9,"x"),5e6)});
+  t("tax: exempt items pay 0, tablet names included",()=>{eq(EXEMPT.length,48);for(const n of EXEMPT)eq(tax(14e6,n),0,n);eq(tax(700,"Varrock teleport (tablet)"),0);yes(tax(700,"Varrock teleport scroll")>0,"lookalike")});
+  t("ranking: strictly by profit per slot",()=>{const r=rank(run().f);yes(r.length>8,"too few");r.forEach((f,i)=>yes(!i||r[i-1].profit>=f.profit,f.name))});
+  t("profit = quantity x (sell - tax - buy)",()=>{for(const f of rank(run().f)){eq(f.profit,f.qty*(f.sell-tax(f.sell,f.name)-f.buy),f.name);eq(f.capital,f.qty*f.buy)}});
+  t("quantity: never over the buy limit, before or after growing",()=>{for(const w of[1,2])for(const f of run({windows:w}).f)if(f.limit)yes(f.qty<=f.limit*w&&f.grow<=f.limit*w,f.name);eq(by(run(),"Bandos chestplate").qty,Math.min(8,Math.floor(125e6/by(run(),"Bandos chestplate").buy)))});
+  t("quantity: deep items fill the whole limit or the biggest slot",()=>{eq(by(run(),"Death rune").qty,25000);eq(by(run(),"Abyssal whip").qty,70);const f=by(run(),"Bandos tassets");eq(f.qty,Math.floor(125e6/f.buy))});
+  t("quantity: volume share is respected on thin items",()=>{const f=by(run(),"Clue scroll oddity");eq(f.qty,12);eq(f.grow,24)});
+  t("flags never change size",()=>{const r=sample(T);r.m5.data[4151]={avgHighPrice:1.455e6,highPriceVolume:9,avgLowPrice:1.44e6,lowPriceVolume:9};const f=by(run({},r),"Abyssal whip");yes(f.flags.some(x=>x.t==="Compressing"),"no flag");eq(f.qty,70)});
+  t("flags: holding, compressing, odd and unknown limit",()=>{const has=(n,x)=>yes(by(run(),n).flags.some(f=>f.t===x),n+" "+x);has("Bandos chestplate","Spread holding");has("Dragon boots","Compressing");has("Clue scroll oddity","Odd price");has("Clue scroll oddity","Limit unknown")});
+  t("missing 5m data is unknown, not a made-up score",()=>{const r=sample(T);r.m5=r.h2=null;eq(by(run({},r),"Abyssal whip").hold,null);yes(rank(run({},r).f).length>8,"should still rank")});
+  t("missing 24h data still works",()=>{const r=sample(T);r.d1=null;yes(rank(run({},r).f).length>8,"")});
+  t("dead, loss-making and unaffordable items are refused with a reason",()=>{yes(/No trade/.test(by(run(),"Red partyhat").why),"stale");yes(/after tax/.test(by(run(),"Rune scimitar").why),"tax");yes(/biggest slot/.test(by(run(),"Twisted bow").why),"cash")});
+  t("price spikes against yesterday are refused, not ranked first",()=>{yes(/Price spike/.test(by(run(),"Willow pyre logs").why),"ranked");const r=sample(T);delete r.d1.data[3438];yes(/no history/.test(by(run({},r),"Willow pyre logs").why),"no history");r.d1=null;yes(!by(run({},r),"Willow pyre logs").ok,"no day data")});
+  t("slow items compare hour with hour",()=>{const r=sample(T);r.h2={data:{11785:{avgHighPrice:41e6,highPriceVolume:5,avgLowPrice:36e6,lowPriceVolume:5}}};delete r.m5.data[11785];yes(by(run({},r),"Armadyl crossbow").flags.some(x=>x.t==="Compressing"),"no flag")});
+  t("bonds are never suggested",()=>yes(/bond/.test(by(run(),"Old school bond").why),"ranked"));
+  t("one outlier trade does not set the price",()=>{const r=sample(T);r.latest.data[4151].high=9e6;yes(by(run({},r),"Abyssal whip").sell<1.5e6,"outlier used")});
+  t("picks: within target, slots and biggest slot",()=>{for(const S of[{},{slots:3},{stack:60e6},{stack:2e9},{deploy:100}]){const r=run(S),p=pick(r.f,r.s);yes(p.length>0&&p.length<=r.s.slots,"count "+p.length);yes(cap(p)<=r.s.stack*r.s.deploy/100+1,"over target");for(const f of p){yes(f.capital<=r.s.stack*r.s.maxPos/100+1,"over max "+f.name);if(f.limit)yes(f.qty<=f.limit,f.name)}}});
+  t("picks: at least 90% of the 350M target is put to work",()=>{const r=run(),p=pick(r.f,r.s);yes(cap(p)>=315e6,"only "+cap(p));});
+  t("picks: beat simply taking the top of the list",()=>{const r=run(),p=pick(r.f,r.s);let left=350e6,g=0,n=0;for(const f of rank(r.f)){if(n===8||f.capital>left)continue;left-=f.capital;g+=f.profit;n++}const sum=p.reduce((a,f)=>a+f.profit,0);yes(sum>=g*.9,sum+" vs "+g)});
+  t("picks: open offers use up slots, capital and the item",()=>{const r=run(),a=pick(r.f,r.s)[0],h=[{id:a.id,name:a.name,buy:a.buy,qty:a.qty}],p=pick(r.f,r.s,h);yes(!p.some(f=>f.id===a.id),"repeated");yes(p.length<=7&&cap(p)+a.capital<=350e6+1,"over")});
+  t("advice: leave, raise, cancel, drop",()=>{const f=by(run(),"Abyssal whip"),h={name:f.name,buy:f.buy,sell:f.sell,stage:"buy"};eq(advise(h,f).t,"Leave it");yes(/^Raise/.test(advise({...h,buy:f.buy*.97},f).t),"raise");eq(advise({...h,buy:f.sell},f).t,"Cancel it");yes(/^Drop/.test(advise({...h,stage:"sell",sell:f.sell*1.05},f).t),"drop");yes(/^Hold/.test(advise({...h,stage:"sell",buy:f.sell},f).t),"hold")});
+  return out;
+}
+return{DEFAULTS,K,EXEMPT,tax,join,score,rank,pick,advise,sample,selfTest};
+})();
+</script>
+<script>
+{
+const API="https://prices.runescape.wiki/api/v1/osrs/",$=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
+const gp=n=>Math.round(n).toLocaleString("en-US");
+const big=n=>{const a=Math.abs(n);return a>=1e9?(n/1e9).toFixed(2)+"B":a>=1e6?(n/1e6).toFixed(a>=1e8?0:1)+"M":a>=1e4?Math.round(n/1e3)+"K":gp(n)};
+const tone=n=>n>=1e7?"g":n>=1e5?"w":"y"; // the game's own coin-stack colours
+const parse=s=>{const m=String(s).replace(/[,\s]/g,"").match(/^(\d*\.?\d+)([kmb]?)$/i);return m?Math.round(m[1]*({k:1e3,m:1e6,b:1e9}[m[2].toLowerCase()]||1)):NaN};
+const ago=m=>m===null?"never":m<1?"just now":m<60?Math.round(m)+" min":(m/60).toFixed(1)+"h";
+const KEY="ge-tracker-1",load=()=>{try{return JSON.parse(localStorage.getItem(KEY))||{}}catch{return{}}};
+const saved=load(),st={S:{...GE.DEFAULTS,...saved.S},watch:new Set(saved.watch||[]),held:saved.held||[],made:saved.made||0};
+let raw=null,flips=[],picks=[],at=0,slowAt=0,demo=false,real=null,fail="",busy=false,tab="all",shown=50;
+const save=()=>{if(demo)return;try{localStorage.setItem(KEY,JSON.stringify({S:st.S,watch:[...st.watch],held:st.held,made:st.made}))}catch{}};
+
+async function get(path){
+  const c=new AbortController(),t=setTimeout(()=>c.abort(),20000);
+  try{const r=await fetch(API+path,{signal:c.signal});if(!r.ok)throw Error("the price server answered "+r.status);return await r.json()}
+  catch(e){throw Error(e.name==="AbortError"?"the price server took too long":e instanceof TypeError?"this page could not reach prices.runescape.wiki":e.message)}
+  finally{clearTimeout(t)}
+}
+const full=(p,t)=>get(p+"?timestamp="+t).then(r=>r?.data&&Object.keys(r.data).length?r:null,()=>null);
+async function refresh(force){
+  if(busy)return;busy=true;$("refresh").disabled=true;
+  try{
+    const slow=force||!raw||demo||Date.now()-slowAt>240e3,old=demo?null:raw;
+    const hr=Math.floor(Date.now()/36e5)*3600,day=Math.floor(Date.now()/864e5)*86400;
+    // Plain /1h and /24h lag a full period, so ask for the last finished hour and day by timestamp. 5m, h2 and 24h help but are not essential.
+    const [latest,hs,mapping,m5,d1]=await Promise.all([get("latest"),slow?Promise.all([full("1h",hr-3600),full("1h",hr-7200)]):[old.h1,old.h2],old?old.mapping:get("mapping"),
+      slow?get("5m").catch(()=>null):old.m5,slow?full("24h",day-86400).then(d=>d||full("24h",day-172800)):old.d1]);
+    const h1=hs[0]||hs[1]||await get("1h"),h2=hs[0]?hs[1]:null;
+    if(!latest?.data||!h1?.data||!Array.isArray(mapping))throw Error("the price server sent something unexpected");
+    if(demo)leaveDemo();
+    raw={latest,h1,h2,mapping,m5,d1};at=Date.now();if(slow)slowAt=at;fail="";
+  }catch(e){fail=e.message}
+  busy=false;$("refresh").disabled=false;calc();
+}
+function leaveDemo(){demo=false;st.held=real.held;st.watch=real.watch;st.made=real.made}
+function startDemo(){real={held:st.held,watch:st.watch,made:st.made};st.held=[];st.watch=new Set();demo=true;raw=GE.sample(Date.now()/1000);at=Date.now();calc()}
+function calc(){
+  if(raw){const now=(demo?at:Date.now())/1000;flips=GE.join(raw).map(i=>GE.score(i,now,st.S));picks=GE.pick(flips,st.S,st.held,new Set(picks.map(p=>p.id)))}
+  draw();
+}
+const icon=f=>demo||!f.icon?"":`<img loading="lazy" alt="" src="https://oldschool.runescape.wiki/images/${encodeURIComponent(f.icon.replace(/ /g,"_"))}">`;
+const name=(f,star=true)=>`<div class="nm">${icon(f)}<span>${esc(f.name)}</span>${star?`<button class="bare" data-do="watch" data-id="${f.id}" aria-pressed="${st.watch.has(f.id)}" aria-label="Watch ${esc(f.name)}">${st.watch.has(f.id)?"★":"☆"}</button>`:""}</div>`;
+const flags=f=>f.flags.map(x=>`<span class="fl${x.good?" good":""}">${esc(x.t)}</span>`).join("");
+const pctFlow=f=>Math.max(1,Math.round(f.qty/(f.rate*st.S.hours)*100));
+function status(){
+  const m=(Date.now()-at)/60000;
+  $("status").textContent=demo?"Sample prices, made up":!raw?(fail?"No prices":"Loading prices…"):"Live prices, updated "+(m<1?"just now":Math.floor(m)+" min ago");
+}
+function draw(){
+  status();
+  $("notice").innerHTML=demo?`<div class="note warn"><b>These prices are made up.</b> They only show how the tracker looks. Do not place these offers.<br><button data-do="retry">Try live prices</button></div>`
+    :fail&&!raw?`<div class="note"><b>No live prices.</b> Reason: ${esc(fail)}. If you opened this inside Claude, outside price feeds are blocked there. Open the file in your own browser instead.<br><button data-do="retry">Try again</button><button data-do="demo">Show made-up sample</button></div>`
+    :fail?`<div class="note"><b>Refresh failed</b> because ${esc(fail)}. The prices below are getting old, so check them in game first.<br><button data-do="retry">Try again</button></div>`
+    :raw&&!raw.m5?`<div class="note warn">5-minute prices are missing right now, so compression flags are off.</div>`:"";
+  for(const id of["pickBox","listBox"])$(id).hidden=!raw;
+  $("set").hidden=!raw;
+  if(!raw){$("sum").innerHTML="";$("heldBox").hidden=true;return}
+  const cap=picks.reduce((t,f)=>t+f.capital,0),win=picks.reduce((t,f)=>t+f.profit,0),open=st.held.reduce((t,h)=>t+h.buy*h.qty,0);
+  $("sum").innerHTML=(picks.length?`<p>Put ${big(cap)} in ${picks.length} ${picks.length===1?"slot":"slots"} for <span class="g">+${big(win)}</span></p>`:st.held.length?`<p>Offers are up. Nothing to do.</p>`:`<p>No flip clears your minimum right now.</p>`)
+    +`<small>After tax, if every offer fills.${open?` ${big(open)} already in your ${st.held.length} open ${st.held.length===1?"offer":"offers"}.`:""}${st.made?` Booked so far: ${big(st.made)}.`:""}</small>`;
+  $("picks").innerHTML=picks.map(f=>`<article class="slot">${name(f)}
+<div class="offer"><i>Buy ${gp(f.qty)} at</i><b>${gp(f.buy)}</b><button data-do="cbuy" data-id="${f.id}" aria-label="Copy buy offer for ${esc(f.name)}">Copy</button></div>
+<div class="offer"><i>Then sell at</i><b>${gp(f.sell)}</b><button data-do="csell" data-id="${f.id}" aria-label="Copy sell offer for ${esc(f.name)}">Copy</button></div>
+<div class="win"><b class="${tone(f.profit)}">+${big(f.profit)}</b><span>${big(f.capital)} in, ${(f.roi*100).toFixed(1)}% margin</span></div>
+<div class="meta">${gp(f.vol)} traded per hour. Last trade ${ago(f.age)}${f.age>=1?" ago":""}. You need about ${pctFlow(f)}% of the next ${st.S.hours}h.</div>
+<div>${flags(f)}</div><button class="go" data-do="place" data-id="${f.id}">I placed this</button></article>`).join("");
+  $("pickBox").hidden=!picks.length;drawHeld();rows();
+}
+function drawHeld(){
+  $("heldBox").hidden=!st.held.length;
+  if($("held").contains(document.activeElement)&&document.activeElement.tagName==="INPUT")return;
+  $("held").innerHTML=st.held.map(h=>{const f=flips.find(x=>x.id===h.id),a=GE.advise(h,f);
+    return`<div class="hr">${name(f||h,false)}<div class="do ${a.bad?"r":""}">${esc(a.t)}<small>${h.stage==="buy"?"Buying":"Selling"} at ${gp(h.stage==="buy"?h.buy:h.sell)}. ${esc(a.d)}</small></div>
+<label class="meta">Quantity <input data-qty="${h.id}" value="${h.qty}" inputmode="numeric" aria-label="Quantity of ${esc(h.name)}"></label>
+${h.stage==="buy"?`<button data-do="bought" data-id="${h.id}">Bought, now sell</button>`:`<button data-do="sold" data-id="${h.id}">Sold</button>`}<button data-do="drop" data-id="${h.id}">Remove</button></div>`}).join("");
+}
+function rows(){
+  const q=$("q").value.trim().toLowerCase();
+  let list=q?flips.filter(f=>f.name.toLowerCase().includes(q)).sort((a,b)=>b.ok-a.ok||b.profit-a.profit||a.name.length-b.name.length):tab==="watch"?flips.filter(f=>st.watch.has(f.id)).sort((a,b)=>b.ok-a.ok||b.profit-a.profit):GE.rank(flips);
+  $("rows").innerHTML=list.slice(0,shown).map(f=>`<tr><td class="l wide">${name(f)}</td><td data-l="Buy at">${f.buy?gp(f.buy):"–"}</td><td data-l="Sell at">${f.sell?gp(f.sell):"–"}</td>
+<td data-l="Quantity">${f.ok?gp(f.qty):"–"}</td><td data-l="Capital">${f.ok?big(f.capital):"–"}</td><td data-l="Profit">${f.ok?`<b class="${tone(f.profit)}">+${big(f.profit)}</b>`:"–"}</td>
+<td data-l="Margin">${f.roi===null?"–":(f.roi*100).toFixed(1)+"%"}</td><td data-l="Volume/h">${gp(f.vol)}</td><td data-l="Last trade">${ago(f.age)}</td><td class="l f wide">${f.ok?flags(f):esc(f.why)}</td>
+<td class="wide">${f.ok?`<button data-do="cbuy" data-id="${f.id}" data-t="1" aria-label="Copy buy offer for ${esc(f.name)}">Buy</button> <button data-do="csell" data-id="${f.id}" data-t="1" aria-label="Copy sell offer for ${esc(f.name)}">Sell</button>`:""}</td></tr>`).join("");
+  $("count").textContent=list.length?`${Math.min(shown,list.length)} of ${gp(list.length)} items`:q?"No item with that name.":tab==="watch"?"Tap a star to watch an item.":"Nothing profitable right now.";
+  $("more").hidden=list.length<=shown;
+  $("tabAll").setAttribute("aria-pressed",tab==="all"&&!q);$("tabWatch").setAttribute("aria-pressed",tab==="watch"&&!q);
+}
+let tt;const toast=s=>{$("toast").textContent=s;$("toast").hidden=false;clearTimeout(tt);tt=setTimeout(()=>$("toast").hidden=true,2500)};
+async function copy(s){
+  try{await navigator.clipboard.writeText(s)}
+  catch{const x=document.createElement("textarea");x.value=s;document.body.append(x);x.select();const ok=document.execCommand("copy");x.remove();if(!ok)return toast("Copy blocked. "+s)}
+  toast("Copied: "+s);
+}
+document.addEventListener("click",e=>{
+  const b=e.target.closest("[data-do]");if(!b)return;
+  const id=+b.dataset.id,f=(b.dataset.t?null:picks.find(x=>x.id===id))||flips.find(x=>x.id===id),h=st.held.find(x=>x.id===id),drop=()=>st.held=st.held.filter(x=>x!==h);
+  ({retry:()=>refresh(true),demo:startDemo,
+    watch(){st.watch.has(id)?st.watch.delete(id):st.watch.add(id);save();draw()},
+    cbuy:()=>copy(`Buy ${gp(f.qty)} ${f.name} at ${gp(f.buy)}`),csell:()=>copy(`Sell ${gp(f.qty)} ${f.name} at ${gp(f.sell)}`),
+    place(){st.held.push({id,name:f.name,icon:f.icon,qty:f.qty,buy:f.buy,sell:f.sell,stage:"buy"});save();calc();toast(f.name+" added to your open offers")},
+    bought(){h.stage="sell";const n=flips.find(x=>x.id===id);if(n?.unit>0&&n.sell-n.tax>h.buy)h.sell=n.sell;save();calc();toast("List it at "+gp(h.sell))},
+    sold(){const p=h.qty*(h.sell-GE.tax(h.sell,h.name)-h.buy);st.made+=p;drop();save();calc();toast("Booked "+big(p))},
+    drop(){drop();save();calc()}})[b.dataset.do]();
+});
+document.addEventListener("error",e=>{if(e.target.tagName==="IMG")e.target.remove()},true);
+$("held").addEventListener("change",e=>{const h=st.held.find(x=>x.id===+e.target.dataset.qty),n=parse(e.target.value);if(h&&n>0)h.qty=n;e.target.blur();save();calc()});
+$("refresh").onclick=()=>refresh(true);
+$("q").oninput=()=>{shown=50;rows()};
+$("tabAll").onclick=()=>{tab="all";$("q").value="";shown=50;rows()};$("tabWatch").onclick=()=>{tab="watch";$("q").value="";shown=50;rows()};
+$("more").onclick=()=>{shown+=50;rows()};
+const showSet=()=>{for(const k in GE.DEFAULTS){const el=$("s-"+k);if(el.type==="checkbox")el.checked=st.S[k];else el.value=k==="stack"||k==="minProfit"?(st.S[k]>=1e6?st.S[k]/1e6+"m":st.S[k]/1e3+"k"):st.S[k]}};
+$("set").addEventListener("change",e=>{const el=e.target,k=el.id.slice(2);
+  if(el.type==="checkbox")st.S[k]=el.checked;else{let n=parse(el.value);if(el.type==="number")n=Math.min(+el.max,Math.max(+el.min,n));if(k==="slots"||k==="hours")n=Math.round(n);if(n>0||(k==="minProfit"&&n===0))st.S[k]=n;else toast("Use a number like 500m or 750k")}
+  showSet();save();calc()});
+$("runTests").onclick=()=>{const r=GE.selfTest(),bad=r.filter(x=>!x.ok);$("tests").textContent=`${r.length-bad.length} of ${r.length} passed\n`+r.map(x=>(x.ok?"pass  ":"FAIL  ")+x.name+(x.err?": "+x.err:"")).join("\n")};
+showSet();refresh(true);
+setInterval(()=>{status();if(!document.hidden&&!demo&&Date.now()-at>60e3&&(raw||fail))refresh()},15e3);
+}
+</script></body></html>
