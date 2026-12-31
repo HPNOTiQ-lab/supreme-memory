@@ -73,7 +73,7 @@ footer{margin-top:36px;padding:20px 0 40px;background:var(--dark)}#tests{white-s
 <p>Profit is what the slot makes after tax if the buy and the sell both fill at the prices shown. Misses are not averaged in. Volume/h is the slower side of the last hour's trades.</p>
 <ul><li>Prices are the middle of the latest trade, the 5-minute average and the 1-hour average, moved slightly inside the spread so your offer sits ahead of the pile.</li>
 <li>Quantity is the smallest of the buy limit, your biggest slot size, and your share of the volume while the offer is up. If capital is left over, solid picks grow to double that share.</li>
-<li>Picks are the set with the most total profit for your capital. Spreads that are vanishing, very old or look odd lose priority there, but never lose size. Prices more than 25% away from yesterday's average are left out as flukes, and so are margins over 15% that did not exist yesterday.</li>
+<li>Picks are the set with the most total profit for your capital. Spreads that are vanishing, very old or look odd lose priority there, but never lose size. Prices more than 25% away from yesterday's average are left out as flukes, and so are margins over 15% that did not exist yesterday. Margins over 50% are always left out.</li>
 <li>Tax is 2% rounded down, at most 5M per item. Bonds and the other exempt items pay nothing.</li></ul></details>
 <button id="runTests">Run self-tests</button><pre id="tests"></pre>
 <p class="meta">Prices: OSRS Wiki real-time prices. Not affiliated with Jagex. Your settings, watchlist and offers are saved in this browser only.</p></div></footer>
@@ -94,6 +94,7 @@ const K={ // My estimates, not measured data.
   steady:.85,      // at or above this = spread holding
   crowdGp:300e6,   // gp per hour on the slower side that draws a crowd...
   crowdRoi:.015,   // ...when the margin is also at least this
+  unreal:.5,       // margins above this are never real, even when yesterday shows them too
   odd:.15,         // margins above this are often one-off trades
   fall:.03,        // latest sell-side price this far under the 1h average = falling
   slide:.06        // or the whole price this far under yesterday's average
@@ -121,8 +122,10 @@ function score({m,l,a,h,p,d,day1},now,S){
   f.age=num(l.lowTime)&&num(l.highTime)?Math.max(0,(now-Math.min(l.lowTime,l.highTime))/60):null;
   const no=why=>{f.why=why;return f};
   if(!num(l.low)||!num(l.high)||f.age===null)return no("No recent two-way trades");
-  let buy=Math.round(middle([num(l.low),num(a.avgLowPrice),num(h.avgLowPrice)],Math.max));
-  let sell=Math.round(middle([num(l.high),num(a.avgHighPrice),num(h.avgHighPrice)],Math.min));
+  // A side with no trades last hour falls back to the hour before, then yesterday, so one trade never sets a price alone.
+  const avg=k=>num(h[k])??num(p[k])??num(d[k]);
+  let buy=Math.round(middle([num(l.low),num(a.avgLowPrice),avg("avgLowPrice")],Math.max));
+  let sell=Math.round(middle([num(l.high),num(a.avgHighPrice),avg("avgHighPrice")],Math.min));
   const gap=sell-buy,step=gap>=10?Math.max(1,Math.floor(gap*K.step)):0;
   buy+=step;sell-=step;
   f.buy=buy;f.sell=sell;f.tax=tax(sell,m.name);f.unit=sell-f.tax-buy;f.roi=f.unit/buy;
@@ -132,8 +135,9 @@ function score({m,l,a,h,p,d,day1},now,S){
   const dayLow=num(d.avgLowPrice),dayHigh=num(d.avgHighPrice);
   if(dayHigh&&sell>dayHigh*(1+K.spike))return no("Price spike: sells "+Math.round((sell/dayHigh-1)*100)+"% over yesterday");
   if(dayLow&&buy<dayLow*(1-K.spike))return no("Price crash: buys "+Math.round((1-buy/dayLow)*100)+"% under yesterday");
+  if(f.roi>K.unreal)return no("Margin of "+Math.round(f.roi*100)+"% is too good to be real");
   // A wide margin has to have existed yesterday too, or it is one odd trade and not a flip.
-  if(f.roi>K.odd&&(day1?!dayLow||!dayHigh||(dayHigh/dayLow-1)<f.roi/2:f.roi>.5))return no("Wide margin with no history");
+  if(f.roi>K.odd&&(day1?!dayLow||!dayHigh||(dayHigh/dayLow-1)<f.roi/2:false))return no("Wide margin with no history");
   if(f.age>(buy>=1e7?K.maxAgeBig:K.maxAge))return no("No trade on one side for "+(f.age/60).toFixed(1)+"h");
   // Quantity: limit, wallet, volume. Nothing else is allowed to shrink it.
   const byLimit=f.limit?f.limit*S.windows:Infinity,byCash=Math.floor(S.stack*S.maxPos/100/buy);
@@ -238,8 +242,10 @@ function selfTest(){
   t("missing 5m data is unknown, not a made-up score",()=>{const r=sample(T);r.m5=r.h2=null;eq(by(run({},r),"Abyssal whip").hold,null);yes(rank(run({},r).f).length>8,"should still rank")});
   t("missing 24h data still works",()=>{const r=sample(T);r.d1=null;yes(rank(run({},r).f).length>8,"")});
   t("dead, loss-making and unaffordable items are refused with a reason",()=>{yes(/No trade/.test(by(run(),"Red partyhat").why),"stale");yes(/after tax/.test(by(run(),"Rune scimitar").why),"tax");yes(/biggest slot/.test(by(run(),"Twisted bow").why),"cash")});
-  t("price spikes against yesterday are refused, not ranked first",()=>{yes(/Price spike/.test(by(run(),"Willow pyre logs").why),"ranked");const r=sample(T);delete r.d1.data[3438];yes(/no history/.test(by(run({},r),"Willow pyre logs").why),"no history");r.d1=null;yes(!by(run({},r),"Willow pyre logs").ok,"no day data")});
+  t("price spikes against yesterday are refused, not ranked first",()=>{yes(/Price spike/.test(by(run(),"Willow pyre logs").why),"ranked");const r=sample(T);delete r.d1.data[3438];r.latest.data[3438].high=r.h1.data[3438].avgHighPrice=3400;yes(/no history/.test(by(run({},r),"Willow pyre logs").why),"no history");});
   t("slow items compare hour with hour",()=>{const r=sample(T);r.h2={data:{11785:{avgHighPrice:41e6,highPriceVolume:5,avgLowPrice:36e6,lowPriceVolume:5}}};delete r.m5.data[11785];yes(by(run({},r),"Armadyl crossbow").flags.some(x=>x.t==="Compressing"),"no flag")});
+  t("a manipulated item is refused even when yesterday looks the same",()=>{const r=sample(T);r.latest.data[4151]={high:19999,highTime:T-60,low:105,lowTime:T-60};r.m5.data[4151]=undefined;for(const k of["h1","h2","d1"])r[k].data[4151]={avgHighPrice:19999,highPriceVolume:1076,avgLowPrice:104,lowPriceVolume:1273};yes(/too good/.test(by(run({},r),"Abyssal whip").why),"ranked")});
+  t("one trade alone never sets a price",()=>{const r=sample(T);r.latest.data[4151].high=1.7e6;delete r.m5.data[4151];r.h1.data[4151]={avgHighPrice:null,highPriceVolume:0,avgLowPrice:1.42e6,lowPriceVolume:9};r.h2={data:{4151:{avgHighPrice:1.475e6,highPriceVolume:9,avgLowPrice:1.42e6,lowPriceVolume:9}}};yes(by(run({},r),"Abyssal whip").sell<1.48e6,"used the lone trade")});
   t("bonds are never suggested",()=>yes(/bond/.test(by(run(),"Old school bond").why),"ranked"));
   t("one outlier trade does not set the price",()=>{const r=sample(T);r.latest.data[4151].high=9e6;yes(by(run({},r),"Abyssal whip").sell<1.5e6,"outlier used")});
   t("picks: within target, slots and biggest slot",()=>{for(const S of[{},{slots:3},{stack:60e6},{stack:2e9},{deploy:100}]){const r=run(S),p=pick(r.f,r.s);yes(p.length>0&&p.length<=r.s.slots,"count "+p.length);yes(cap(p)<=r.s.stack*r.s.deploy/100+1,"over target");for(const f of p){yes(f.capital<=r.s.stack*r.s.maxPos/100+1,"over max "+f.name);if(f.limit)yes(f.qty<=f.limit,f.name)}}});
